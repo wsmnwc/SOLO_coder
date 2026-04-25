@@ -3,7 +3,7 @@ import { ElMessage } from 'element-plus'
 import { useUserStore } from '@/stores/user'
 
 const request = axios.create({
-  baseURL: 'http://localhost:3000',
+  baseURL: 'http://localhost:3011',
   timeout: 15000,
   withCredentials: true
 })
