@@ -12,7 +12,7 @@ export const getCaptcha = (phone) => {
 
 export const loginByCaptcha = (phone, captcha) => {
   return request({
-    url: '/captcha/login',
+    url: '/login/cellphone',
     method: 'get',
     params: {
       phone,

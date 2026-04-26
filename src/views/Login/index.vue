@@ -89,6 +89,33 @@
             </el-form-item>
           </el-form>
         </el-tab-pane>
+        
+        <el-tab-pane label="扫码登录" name="qrcode">
+          <div class="qr-login-container">
+            <div class="qr-wrapper" v-if="qrCodeImg">
+              <img :src="qrCodeImg" alt="登录二维码" class="qr-code-img" />
+              <div class="qr-status" :class="qrStatus">
+                <span v-if="qrStatus === 'waiting'">请使用网易云音乐APP扫码登录</span>
+                <span v-else-if="qrStatus === 'scanned'">请在手机上确认登录</span>
+                <span v-else-if="qrStatus === 'success'">登录成功</span>
+                <span v-else-if="qrStatus === 'expired'">二维码已过期</span>
+                <span v-else-if="qrStatus === 'error'">登录失败</span>
+              </div>
+            </div>
+            <div class="qr-wrapper" v-else>
+              <div class="qr-loading">
+                <el-icon class="loading-icon"><Loading /></el-icon>
+                <span>正在生成二维码...</span>
+              </div>
+            </div>
+            <div class="qr-footer">
+              <el-button type="text" @click="refreshQRCode" v-if="qrStatus === 'expired' || qrStatus === 'error'">
+                <el-icon><Refresh /></el-icon> 重新获取
+              </el-button>
+              <p>打开网易云音乐APP扫码登录</p>
+            </div>
+          </div>
+        </el-tab-pane>
       </el-tabs>
       
       <div class="login-footer">
@@ -99,12 +126,12 @@
 </template>
 
 <script setup>
-import { ref, reactive } from 'vue'
+import { ref, reactive, watch, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { useUserStore } from '@/stores/user'
-import { getCaptcha, loginByCaptcha, loginByPhone, loginByEmail } from '@/api/user'
-import { Headset, Phone, Key, User, Lock } from '@element-plus/icons-vue'
+import { getCaptcha, loginByCaptcha, loginByPhone, loginByEmail, getQRKey, getQRCode, checkQRStatus } from '@/api/user'
+import { Headset, Phone, Key, User, Lock, Loading, Refresh } from '@element-plus/icons-vue'
 
 const router = useRouter()
 const userStore = useUserStore()
@@ -122,6 +149,11 @@ const passwordForm = reactive({
   account: '',
   password: ''
 })
+
+const qrCodeImg = ref('')
+const qrKey = ref('')
+const qrStatus = ref('waiting')
+const qrPollTimer = ref(null)
 
 const phoneRules = {
   phone: [
@@ -225,6 +257,92 @@ const handlePasswordLogin = async () => {
     loading.value = false
   }
 }
+
+const generateQRCode = async () => {
+  qrCodeImg.value = ''
+  qrStatus.value = 'waiting'
+  
+  try {
+    const keyRes = await getQRKey()
+    qrKey.value = keyRes.data?.unikey
+    
+    if (!qrKey.value) {
+      qrStatus.value = 'error'
+      return
+    }
+    
+    const qrRes = await getQRCode(qrKey.value)
+    qrCodeImg.value = qrRes.data?.qrimg || ''
+    
+    if (!qrCodeImg.value) {
+      qrStatus.value = 'error'
+      return
+    }
+    
+    startQRPolling()
+  } catch (error) {
+    console.error('生成二维码失败:', error)
+    qrStatus.value = 'error'
+  }
+}
+
+const startQRPolling = () => {
+  if (qrPollTimer.value) {
+    clearInterval(qrPollTimer.value)
+  }
+  
+  qrPollTimer.value = setInterval(async () => {
+    if (!qrKey.value) return
+    
+    try {
+      const res = await checkQRStatus(qrKey.value)
+      
+      if (res.code === 800) {
+        qrStatus.value = 'waiting'
+      } else if (res.code === 801) {
+        qrStatus.value = 'scanned'
+      } else if (res.code === 803) {
+        qrStatus.value = 'success'
+        stopQRPolling()
+        ElMessage.success('登录成功')
+        userStore.setCookie(document.cookie)
+        await userStore.checkLoginStatus()
+        router.push('/')
+      } else if (res.code === 802) {
+        qrStatus.value = 'expired'
+        stopQRPolling()
+      } else {
+        qrStatus.value = 'error'
+        stopQRPolling()
+      }
+    } catch (error) {
+      console.error('轮询二维码状态失败:', error)
+    }
+  }, 2000)
+}
+
+const stopQRPolling = () => {
+  if (qrPollTimer.value) {
+    clearInterval(qrPollTimer.value)
+    qrPollTimer.value = null
+  }
+}
+
+const refreshQRCode = () => {
+  generateQRCode()
+}
+
+watch(activeTab, (newTab) => {
+  if (newTab === 'qrcode') {
+    generateQRCode()
+  } else {
+    stopQRPolling()
+  }
+})
+
+onUnmounted(() => {
+  stopQRPolling()
+})
 </script>
 
 <style lang="scss" scoped>
@@ -376,6 +494,100 @@ const handlePasswordLogin = async () => {
   p {
     color: rgba(255, 255, 255, 0.4);
     font-size: 12px;
+  }
+}
+
+.qr-login-container {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 10px 0;
+}
+
+.qr-wrapper {
+  width: 200px;
+  height: 200px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #fff;
+  border-radius: 12px;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.1);
+  position: relative;
+}
+
+.qr-code-img {
+  width: 180px;
+  height: 180px;
+  object-fit: contain;
+}
+
+.qr-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  color: #667eea;
+  
+  .loading-icon {
+    font-size: 36px;
+    animation: spin 1s linear infinite;
+  }
+}
+
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.qr-status {
+  margin-top: 20px;
+  padding: 10px 20px;
+  border-radius: 8px;
+  font-size: 14px;
+  text-align: center;
+  transition: all 0.3s ease;
+  
+  &.waiting {
+    color: rgba(255, 255, 255, 0.7);
+    background: rgba(102, 126, 234, 0.1);
+  }
+  
+  &.scanned {
+    color: #67c23a;
+    background: rgba(103, 194, 58, 0.1);
+  }
+  
+  &.success {
+    color: #67c23a;
+    background: rgba(103, 194, 58, 0.15);
+  }
+  
+  &.expired, &.error {
+    color: #f56c6c;
+    background: rgba(245, 108, 108, 0.1);
+  }
+}
+
+.qr-footer {
+  margin-top: 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  
+  p {
+    color: rgba(255, 255, 255, 0.4);
+    font-size: 12px;
+    margin: 0;
+  }
+  
+  .el-button {
+    color: #667eea;
+    font-size: 13px;
+    display: flex;
+    align-items: center;
+    gap: 4px;
   }
 }
 </style>
