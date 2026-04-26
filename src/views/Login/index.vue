@@ -200,11 +200,15 @@ const sendCaptcha = async () => {
   }
   
   try {
-    await getCaptcha(phoneForm.phone)
-    ElMessage.success('验证码已发送')
-    startCountdown()
+    const res = await getCaptcha(phoneForm.phone)
+    if (res.code === 200) {
+      ElMessage.success('验证码已发送')
+      startCountdown()
+    } else {
+      ElMessage.error(res.message || '发送验证码失败')
+    }
   } catch (error) {
-    ElMessage.error('发送验证码失败，请稍后重试')
+    ElMessage.error(error.message || '发送验证码失败，请稍后重试')
   }
 }
 
@@ -224,7 +228,7 @@ const handlePhoneLogin = async () => {
       ElMessage.error(res.message || '登录失败')
     }
   } catch (error) {
-    ElMessage.error('登录失败，请检查验证码是否正确')
+    ElMessage.error(error.message || '登录失败，请检查验证码是否正确')
   } finally {
     loading.value = false
   }
@@ -252,7 +256,7 @@ const handlePasswordLogin = async () => {
       ElMessage.error(res.message || '登录失败')
     }
   } catch (error) {
-    ElMessage.error('登录失败，请检查账号密码是否正确')
+    ElMessage.error(error.message || '登录失败，请检查账号密码是否正确')
   } finally {
     loading.value = false
   }
@@ -514,20 +518,26 @@ onUnmounted(() => {
   border-radius: 12px;
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.1);
   position: relative;
+  overflow: hidden;
+  flex-shrink: 0;
 }
 
 .qr-code-img {
   width: 180px;
   height: 180px;
   object-fit: contain;
+  display: block;
 }
 
 .qr-loading {
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
   gap: 12px;
   color: #667eea;
+  width: 100%;
+  height: 100%;
   
   .loading-icon {
     font-size: 36px;
@@ -541,12 +551,13 @@ onUnmounted(() => {
 }
 
 .qr-status {
-  margin-top: 20px;
-  padding: 10px 20px;
+  margin-top: 16px;
+  padding: 8px 16px;
   border-radius: 8px;
   font-size: 14px;
   text-align: center;
   transition: all 0.3s ease;
+  line-height: 1.5;
   
   &.waiting {
     color: rgba(255, 255, 255, 0.7);
@@ -570,7 +581,7 @@ onUnmounted(() => {
 }
 
 .qr-footer {
-  margin-top: 20px;
+  margin-top: 16px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -580,6 +591,7 @@ onUnmounted(() => {
     color: rgba(255, 255, 255, 0.4);
     font-size: 12px;
     margin: 0;
+    line-height: 1.5;
   }
   
   .el-button {
@@ -588,6 +600,8 @@ onUnmounted(() => {
     display: flex;
     align-items: center;
     gap: 4px;
+    padding: 0;
+    margin-bottom: 4px;
   }
 }
 </style>

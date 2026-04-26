@@ -25,15 +25,16 @@ request.interceptors.request.use(
 request.interceptors.response.use(
   (response) => {
     const res = response.data
-    if (res.code === 200 || res.code === 800 || res.code === 803) {
+    if (res.code === 200 || res.code === 800 || res.code === 801 || res.code === 802 || res.code === 803) {
       return res
     } else {
-      ElMessage.error(res.message || '请求失败')
-      return Promise.reject(new Error(res.message || '请求失败'))
+      const error = new Error(res.message || '请求失败')
+      error.code = res.code
+      error.message = res.message || '请求失败'
+      return Promise.reject(error)
     }
   },
   (error) => {
-    ElMessage.error('网络错误，请稍后重试')
     return Promise.reject(error)
   }
 )
