@@ -2,6 +2,15 @@
   <div class="login-container">
     <div class="login-card glass-effect">
       <div class="login-header">
+        <el-button 
+          v-if="hasBackUrl" 
+          type="text" 
+          class="back-btn" 
+          @click="goBack"
+        >
+          <el-icon><ArrowLeft /></el-icon>
+          返回
+        </el-button>
         <el-icon :size="48" class="logo-icon"><Headset /></el-icon>
         <h1>音乐播放器</h1>
         <p>登录以享受完整的音乐体验</p>
@@ -126,19 +135,30 @@
 </template>
 
 <script setup>
-import { ref, reactive, watch, onUnmounted } from 'vue'
-import { useRouter } from 'vue-router'
+import { ref, reactive, watch, onUnmounted, computed } from 'vue'
+import { useRouter, useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { useUserStore } from '@/stores/user'
 import { getCaptcha, loginByCaptcha, loginByPhone, loginByEmail, getQRKey, getQRCode, checkQRStatus } from '@/api/user'
-import { Headset, Phone, Key, User, Lock, Loading, Refresh } from '@element-plus/icons-vue'
+import { Headset, Phone, Key, User, Lock, Loading, Refresh, ArrowLeft } from '@element-plus/icons-vue'
 
 const router = useRouter()
+const route = useRoute()
 const userStore = useUserStore()
 
 const activeTab = ref('phone')
 const loading = ref(false)
 const countdown = ref(0)
+
+const hasBackUrl = computed(() => {
+  return route.query.redirect || userStore.loginRedirectUrl
+})
+
+const goBack = () => {
+  const redirectUrl = route.query.redirect || userStore.getLoginRedirect() || '/'
+  userStore.clearLoginRedirect()
+  router.push(redirectUrl)
+}
 
 const phoneForm = reactive({
   phone: '',
@@ -220,14 +240,18 @@ const handlePhoneLogin = async () => {
   try {
     const res = await loginByCaptcha(phoneForm.phone, phoneForm.captcha)
     if (res.code === 200) {
-      ElMessage.success('登录成功')
-      userStore.setCookie(document.cookie)
-      await userStore.checkLoginStatus()
-      router.push('/')
+      const success = await userStore.handleLoginSuccess(res)
+      if (success) {
+        ElMessage.success('登录成功')
+        goBack()
+      } else {
+        ElMessage.error('登录状态检查失败')
+      }
     } else {
       ElMessage.error(res.message || '登录失败')
     }
   } catch (error) {
+    console.error('验证码登录错误:', error)
     ElMessage.error(error.message || '登录失败，请检查验证码是否正确')
   } finally {
     loading.value = false
@@ -248,14 +272,18 @@ const handlePasswordLogin = async () => {
     }
     
     if (res.code === 200) {
-      ElMessage.success('登录成功')
-      userStore.setCookie(document.cookie)
-      await userStore.checkLoginStatus()
-      router.push('/')
+      const success = await userStore.handleLoginSuccess(res)
+      if (success) {
+        ElMessage.success('登录成功')
+        goBack()
+      } else {
+        ElMessage.error('登录状态检查失败')
+      }
     } else {
       ElMessage.error(res.message || '登录失败')
     }
   } catch (error) {
+    console.error('密码登录错误:', error)
     ElMessage.error(error.message || '登录失败，请检查账号密码是否正确')
   } finally {
     loading.value = false
@@ -308,10 +336,14 @@ const startQRPolling = () => {
       } else if (res.code === 803) {
         qrStatus.value = 'success'
         stopQRPolling()
-        ElMessage.success('登录成功')
-        userStore.setCookie(document.cookie)
-        await userStore.checkLoginStatus()
-        router.push('/')
+        
+        const success = await userStore.handleLoginSuccess(res)
+        if (success) {
+          ElMessage.success('登录成功')
+          goBack()
+        } else {
+          ElMessage.error('登录状态检查失败')
+        }
       } else if (res.code === 802) {
         qrStatus.value = 'expired'
         stopQRPolling()
@@ -370,6 +402,19 @@ onUnmounted(() => {
 .login-header {
   text-align: center;
   margin-bottom: 32px;
+  position: relative;
+  
+  .back-btn {
+    position: absolute;
+    left: 0;
+    top: 0;
+    color: rgba(255, 255, 255, 0.6);
+    padding: 4px;
+    
+    &:hover {
+      color: #667eea;
+    }
+  }
   
   .logo-icon {
     color: #667eea;

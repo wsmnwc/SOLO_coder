@@ -6,12 +6,20 @@
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { computed, onMounted } from 'vue'
 import { usePlayerStore } from '@/stores/player'
+import { useUserStore } from '@/stores/user'
 import MusicPlayer from '@/components/MusicPlayer/index.vue'
 
 const playerStore = usePlayerStore()
+const userStore = useUserStore()
 const currentSong = computed(() => playerStore.currentSong)
+
+onMounted(async () => {
+  if (userStore.cookie) {
+    await userStore.checkLoginStatus()
+  }
+})
 </script>
 
 <style lang="scss" scoped>

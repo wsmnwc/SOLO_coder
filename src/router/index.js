@@ -12,19 +12,19 @@ const routes = [
     path: '/',
     name: 'Home',
     component: () => import('@/views/Home/index.vue'),
-    meta: { title: '首页', requiresAuth: true }
+    meta: { title: '首页' }
   },
   {
     path: '/search',
     name: 'Search',
     component: () => import('@/views/Search/index.vue'),
-    meta: { title: '搜索', requiresAuth: true }
+    meta: { title: '搜索' }
   },
   {
     path: '/playlist/:id',
     name: 'Playlist',
     component: () => import('@/views/Playlist/index.vue'),
-    meta: { title: '歌单详情', requiresAuth: true }
+    meta: { title: '歌单详情' }
   },
   {
     path: '/user',
@@ -46,9 +46,12 @@ router.beforeEach((to, _from, next) => {
   const isLoggedIn = userStore.isLoggedIn
   
   if (to.meta.requiresAuth && !isLoggedIn) {
+    userStore.setLoginRedirect(to.fullPath)
     next('/login')
   } else if (to.path === '/login' && isLoggedIn) {
-    next('/')
+    const redirectUrl = userStore.getLoginRedirect()
+    userStore.clearLoginRedirect()
+    next(redirectUrl)
   } else {
     next()
   }

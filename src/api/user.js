@@ -5,7 +5,20 @@ export const getCaptcha = (phone) => {
     url: '/captcha/sent',
     method: 'get',
     params: {
-      phone
+      phone,
+      timestamp: Date.now()
+    }
+  })
+}
+
+export const verifyCaptcha = (phone, captcha) => {
+  return request({
+    url: '/captcha/verify',
+    method: 'get',
+    params: {
+      phone,
+      captcha,
+      timestamp: Date.now()
     }
   })
 }
@@ -16,7 +29,8 @@ export const loginByCaptcha = (phone, captcha) => {
     method: 'get',
     params: {
       phone,
-      captcha
+      captcha,
+      timestamp: Date.now()
     }
   })
 }
@@ -27,7 +41,8 @@ export const loginByPhone = (phone, password) => {
     method: 'get',
     params: {
       phone,
-      password
+      password,
+      timestamp: Date.now()
     }
   })
 }
@@ -38,7 +53,19 @@ export const loginByEmail = (email, password) => {
     method: 'get',
     params: {
       email,
-      password
+      password,
+      timestamp: Date.now()
+    }
+  })
+}
+
+export const checkPhoneRegistered = (phone) => {
+  return request({
+    url: '/cellphone/existence/check',
+    method: 'get',
+    params: {
+      phone,
+      timestamp: Date.now()
     }
   })
 }

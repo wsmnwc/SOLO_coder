@@ -6,6 +6,7 @@ export const useUserStore = defineStore('user', () => {
   const userInfo = ref(null)
   const isLoggedIn = ref(false)
   const cookie = ref(localStorage.getItem('cookie') || '')
+  const loginRedirectUrl = ref('')
 
   const userId = computed(() => userInfo.value?.userId || null)
   const avatarUrl = computed(() => userInfo.value?.avatarUrl || '')
@@ -17,6 +18,23 @@ export const useUserStore = defineStore('user', () => {
     isLoggedIn.value = true
   }
 
+  const setLoginRedirect = (url) => {
+    loginRedirectUrl.value = url
+    localStorage.setItem('loginRedirectUrl', url)
+  }
+
+  const getLoginRedirect = () => {
+    if (!loginRedirectUrl.value) {
+      loginRedirectUrl.value = localStorage.getItem('loginRedirectUrl') || '/'
+    }
+    return loginRedirectUrl.value
+  }
+
+  const clearLoginRedirect = () => {
+    loginRedirectUrl.value = ''
+    localStorage.removeItem('loginRedirectUrl')
+  }
+
   const clearUser = () => {
     userInfo.value = null
     isLoggedIn.value = false
@@ -24,12 +42,32 @@ export const useUserStore = defineStore('user', () => {
     localStorage.removeItem('cookie')
   }
 
-  const checkLoginStatus = async () => {
-    if (!cookie.value) {
-      clearUser()
-      return false
+  const handleLoginSuccess = async (loginRes) => {
+    if (loginRes?.data?.cookie) {
+      setCookie(loginRes.data.cookie)
     }
+    
+    try {
+      const res = await getLoginStatus()
+      if (res.data?.profile) {
+        userInfo.value = res.data.profile
+        isLoggedIn.value = true
+        return true
+      }
+    } catch (e) {
+      console.error('检查登录状态失败:', e)
+    }
+    
+    if (loginRes?.data?.profile) {
+      userInfo.value = loginRes.data.profile
+      isLoggedIn.value = true
+      return true
+    }
+    
+    return false
+  }
 
+  const checkLoginStatus = async () => {
     try {
       const res = await getLoginStatus()
       if (res.data?.profile) {
@@ -41,6 +79,7 @@ export const useUserStore = defineStore('user', () => {
         return false
       }
     } catch (error) {
+      console.error('检查登录状态失败:', error)
       clearUser()
       return false
     }
@@ -72,11 +111,16 @@ export const useUserStore = defineStore('user', () => {
     userInfo,
     isLoggedIn,
     cookie,
+    loginRedirectUrl,
     userId,
     avatarUrl,
     nickname,
     setCookie,
+    setLoginRedirect,
+    getLoginRedirect,
+    clearLoginRedirect,
     clearUser,
+    handleLoginSuccess,
     checkLoginStatus,
     getUserInfo,
     doLogout
