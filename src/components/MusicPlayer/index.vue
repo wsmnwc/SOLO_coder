@@ -1,6 +1,6 @@
 <template>
   <div class="music-player-container">
-    <audio ref="audioEl" :src="playerStore.currentSongUrl" preload="metadata"></audio>
+    <audio ref="audioEl" preload="metadata"></audio>
     
     <div class="player-bar glass-effect">
       <div class="player-left">

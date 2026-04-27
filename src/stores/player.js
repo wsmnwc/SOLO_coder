@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { ref, computed, watch } from 'vue'
+import { ref, computed } from 'vue'
 import { getSongDetail, getLyric, getPlayableUrl } from '@/api/song'
 
 export const usePlayerStore = defineStore('player', () => {
@@ -16,6 +16,8 @@ export const usePlayerStore = defineStore('player', () => {
   const audioRef = ref(null)
   const currentSongUrl = ref('')
   const isLoadingUrl = ref(false)
+  const isBuffering = ref(false)
+  const bufferedProgress = ref(0)
 
   const formatTime = (seconds) => {
     if (!seconds) return '00:00'
@@ -33,12 +35,25 @@ export const usePlayerStore = defineStore('player', () => {
 
   const togglePlay = () => {
     if (!audioRef.value) return
+    if (!currentSongUrl.value && currentSong.value) {
+      fetchAndPlayUrl(currentSong.value.id).then((url) => {
+        if (audioRef.value && url) {
+          setAudioSrc(url)
+          audioRef.value.load()
+          audioRef.value.play().catch(() => {
+            console.log('播放被阻止')
+          })
+        }
+      })
+      return
+    }
     if (isPlaying.value) {
       audioRef.value.pause()
     } else {
-      audioRef.value.play()
+      audioRef.value.play().catch(() => {
+        console.log('播放被阻止')
+      })
     }
-    isPlaying.value = !isPlaying.value
   }
 
   const setPlay = () => {
@@ -88,16 +103,22 @@ export const usePlayerStore = defineStore('player', () => {
     playSong(songs[startIndex])
   }
 
+  const setAudioSrc = (url) => {
+    if (audioRef.value) {
+      currentSongUrl.value = url
+      audioRef.value.src = url
+    }
+  }
+
   const fetchAndPlayUrl = async (songId) => {
     isLoadingUrl.value = true
     try {
       const url = await getPlayableUrl(songId)
-      currentSongUrl.value = url
       return url
     } catch (error) {
       console.error('获取播放URL失败:', error)
-      currentSongUrl.value = `https://music.163.com/song/media/outer/url?id=${songId}.mp3`
-      return currentSongUrl.value
+      const fallbackUrl = `https://music.163.com/song/media/outer/url?id=${songId}.mp3`
+      return fallbackUrl
     } finally {
       isLoadingUrl.value = false
     }
@@ -107,10 +128,11 @@ export const usePlayerStore = defineStore('player', () => {
     if (!song) return
     
     currentSong.value = song
-    isPlaying.value = true
     currentTime.value = 0
     currentLyricIndex.value = -1
-    currentSongUrl.value = ''
+    duration.value = 0
+    bufferedProgress.value = 0
+    isBuffering.value = false
 
     try {
       const lyricRes = await getLyric(song.id)
@@ -123,16 +145,16 @@ export const usePlayerStore = defineStore('player', () => {
       lyric.value = ''
     }
 
-    await fetchAndPlayUrl(song.id)
-
-    setTimeout(() => {
-      if (audioRef.value && currentSongUrl.value) {
-        audioRef.value.load()
-        audioRef.value.play().catch(() => {
-          console.log('自动播放被阻止')
-        })
+    const url = await fetchAndPlayUrl(song.id)
+    
+    if (audioRef.value && url) {
+      setAudioSrc(url)
+      try {
+        await audioRef.value.play()
+      } catch (error) {
+        console.log('自动播放被阻止，需要用户交互')
       }
-    }, 100)
+    }
   }
 
   const playNext = () => {
@@ -178,6 +200,15 @@ export const usePlayerStore = defineStore('player', () => {
     }
   }
 
+  const updateBufferedProgress = () => {
+    if (audioRef.value && audioRef.value.buffered.length > 0) {
+      const bufferedEnd = audioRef.value.buffered.end(audioRef.value.buffered.length - 1)
+      if (audioRef.value.duration > 0) {
+        bufferedProgress.value = (bufferedEnd / audioRef.value.duration) * 100
+      }
+    }
+  }
+
   const initAudio = (audio) => {
     audioRef.value = audio
     audio.volume = volume.value
@@ -185,6 +216,7 @@ export const usePlayerStore = defineStore('player', () => {
     audio.addEventListener('timeupdate', () => {
       currentTime.value = audio.currentTime
       updateLyricIndex()
+      updateBufferedProgress()
     })
 
     audio.addEventListener('loadedmetadata', () => {
@@ -195,10 +227,27 @@ export const usePlayerStore = defineStore('player', () => {
 
     audio.addEventListener('play', () => {
       isPlaying.value = true
+      isBuffering.value = false
     })
 
     audio.addEventListener('pause', () => {
       isPlaying.value = false
+    })
+
+    audio.addEventListener('waiting', () => {
+      isBuffering.value = true
+    })
+
+    audio.addEventListener('playing', () => {
+      isBuffering.value = false
+    })
+
+    audio.addEventListener('progress', () => {
+      updateBufferedProgress()
+    })
+
+    audio.addEventListener('canplay', () => {
+      isBuffering.value = false
     })
 
     audio.addEventListener('error', async (e) => {
@@ -206,7 +255,7 @@ export const usePlayerStore = defineStore('player', () => {
       if (currentSong.value) {
         const fallbackUrl = `https://music.163.com/song/media/outer/url?id=${currentSong.value.id}.mp3`
         if (currentSongUrl.value !== fallbackUrl) {
-          currentSongUrl.value = fallbackUrl
+          setAudioSrc(fallbackUrl)
           setTimeout(() => {
             if (audioRef.value) {
               audioRef.value.load()
@@ -255,18 +304,22 @@ export const usePlayerStore = defineStore('player', () => {
   }
 
   const removeFromPlaylist = (index) => {
+    if (index < 0 || index >= playlist.value.length) return
+    
+    playlist.value.splice(index, 1)
+    
     if (index === currentIndex.value) {
-      if (playlist.value.length > 1) {
-        playNext()
-        currentIndex.value--
-      } else {
+      if (playlist.value.length === 0) {
         clearPlaylist()
-        return
+      } else if (currentIndex.value >= playlist.value.length) {
+        currentIndex.value = playlist.value.length - 1
+        playSong(playlist.value[currentIndex.value])
+      } else {
+        playSong(playlist.value[currentIndex.value])
       }
     } else if (index < currentIndex.value) {
       currentIndex.value--
     }
-    playlist.value.splice(index, 1)
   }
 
   return {
@@ -283,6 +336,8 @@ export const usePlayerStore = defineStore('player', () => {
     audioRef,
     currentSongUrl,
     isLoadingUrl,
+    isBuffering,
+    bufferedProgress,
     currentTimeFormatted,
     durationFormatted,
     progress,
@@ -300,6 +355,7 @@ export const usePlayerStore = defineStore('player', () => {
     initAudio,
     clearPlaylist,
     removeFromPlaylist,
-    fetchAndPlayUrl
+    fetchAndPlayUrl,
+    setAudioSrc
   }
 })
