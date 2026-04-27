@@ -130,7 +130,8 @@ import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { usePlayerStore } from '@/stores/player'
-import { getDailyRecommend, getRecommendPlaylist, getHotPlaylist } from '@/api/playlist'
+import { getRecommendPlaylist, getHotPlaylist } from '@/api/playlist'
+import { getDailyRecommend } from '@/api/user'
 import NavBar from '@/components/NavBar/index.vue'
 import {
   ArrowRight, VideoPlay, DocumentRemove, Headset
